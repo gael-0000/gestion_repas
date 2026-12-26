@@ -15,17 +15,34 @@ const SheetsAPI = (() => {
   }
 
   async function pullAll() {
-    const cached = loadCache();
-    if (!APP_CONFIG.API_URL) {
-      return cached || emptyData();
-    }
-    const res = await fetch(APP_CONFIG.API_URL, { method: 'GET' });
-    const json = await res.json();
-    if (!json.ok) throw new Error(json.error || 'Erreur lecture Sheet');
-    const data = normalizeData(json.data);
-    saveCache(data);
-    return data;
+  const url = `${APP_CONFIG.API_URL}?action=pull&t=${Date.now()}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+  const json = await res.json();
+  if (json && json.ok === false) {
+    throw new Error(json.error || 'Erreur API');
   }
+
+  const payload = json && json.data ? json.data : json;
+
+  const data = {
+    recettes: (payload.recettes || []).map((r) => ({
+      ...r,
+      proteines: r.proteines ?? r['protéines'] ?? 0,
+      ingredients: r.ingredients ?? r['ingrédients'] ?? '',
+      exclusions: r.exclusions ?? r['exclusions'] ?? r['exclusion'] ?? ''
+    })),
+    planning: payload.planning || [],
+    courses: payload.courses || [],
+    profils: (payload.profils && payload.profils.length)
+      ? payload.profils
+      : [...APP_CONFIG.PROFILS_DEFAUT]
+  };
+
+  saveCache(data);
+  return data;
+}
 
   async function postAction(payload) {
     if (!APP_CONFIG.API_URL) return { ok: true, localOnly: true };
