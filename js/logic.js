@@ -4,7 +4,26 @@ const Logic = (() => {
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\s+/g, ' ')
       .trim();
+  }
+
+  function formatIngredientLabel(nom) {
+    const clean = normalizeText(nom);
+    if (!clean) return 'Ingrédient';
+    return clean.charAt(0).toUpperCase() + clean.slice(1);
+  }
+
+  function normalizeUnit(u) {
+    const x = normalizeText(u);
+    if (['gr', 'grammes', 'gramme'].includes(x)) return 'g';
+    if (['kilogramme', 'kilogrammes', 'kgs'].includes(x)) return 'kg';
+    if (['litre', 'litres'].includes(x)) return 'l';
+    if (['c.a.s', 'c. a. s.', 'cuillere a soupe', 'cas'].includes(x)) return 'cs';
+    if (['c.a.c', 'c. a. c.', 'cuillere a cafe', 'cac'].includes(x)) return 'cc';
+    if (['pieces', 'unite', 'unites', 'pce'].includes(x)) return 'piece';
+    return x;
   }
 
   function parseIngredients(str) {
@@ -16,7 +35,7 @@ const Logic = (() => {
       .map((part) => {
         const [nom, qte, unite, rayon] = part.split(':').map((s) => (s || '').trim());
         return {
-          nom: nom || 'ingredient',
+          nom: formatIngredientLabel(nom || 'ingredient'),
           qte: Number(String(qte || 0).replace(',', '.')) || 0,
           unite: normalizeUnit(unite || ''),
           rayon: normalizeText(rayon || 'divers') || 'divers'
@@ -24,25 +43,15 @@ const Logic = (() => {
       });
   }
 
-  function normalizeUnit(u) {
-    const x = normalizeText(u);
-    if (x === 'gr' || x === 'grammes' || x === 'gramme') return 'g';
-    if (x === 'kilogramme' || x === 'kilogrammes' || x === 'kgs') return 'kg';
-    if (x === 'litre' || x === 'litres') return 'l';
-    if (x === 'c.a.s' || x === 'c. a. s.' || x === 'cuillere a soupe') return 'cs';
-    if (x === 'c.a.c' || x === 'c. a. c.' || x === 'cuillere a cafe') return 'cc';
-    if (x === 'pieces' || x === 'unite' || x === 'unites') return 'piece';
-    return x;
-  }
-
-  // Fusionne g/kg et ml/cl/l dans une unité lisible
+  // Fusionne g/kg et ml/cl/l dans une unité commune
   function toBaseUnit(qte, unite) {
-    if (unite === 'kg') return { val: qte * 1000, group: 'mass', displayUnit: 'g' };
-    if (unite === 'g') return { val: qte, group: 'mass', displayUnit: 'g' };
-    if (unite === 'l') return { val: qte * 1000, group: 'vol', displayUnit: 'ml' };
-    if (unite === 'cl') return { val: qte * 10, group: 'vol', displayUnit: 'ml' };
-    if (unite === 'ml') return { val: qte, group: 'vol', displayUnit: 'ml' };
-    return { val: qte, group: `u:${unite}`, displayUnit: unite };
+    const u = normalizeUnit(unite);
+    if (u === 'kg') return { val: qte * 1000, group: 'mass', displayUnit: 'g' };
+    if (u === 'g') return { val: qte, group: 'mass', displayUnit: 'g' };
+    if (u === 'l') return { val: qte * 1000, group: 'vol', displayUnit: 'ml' };
+    if (u === 'cl') return { val: qte * 10, group: 'vol', displayUnit: 'ml' };
+    if (u === 'ml') return { val: qte, group: 'vol', displayUnit: 'ml' };
+    return { val: qte, group: `u:${u}`, displayUnit: u };
   }
 
   function formatQuantity(val, unit) {
@@ -64,7 +73,7 @@ const Logic = (() => {
       const clean = line.replace(/^[-*•]\s*/, '');
       const match = clean.match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l|cs|cc|piece|pieces)?\s+(?:de\s+|d'|du\s+|des\s+)?(.+)$/i);
       if (match) {
-        const qte = (Number(match[1].replace(',', '.')) / div);
+        const qte = Number(match[1].replace(',', '.')) / div;
         const unite = normalizeUnit(match[2] || 'piece');
         const nomRaw = match[3].trim();
         const rayon = guessRayon(nomRaw);
@@ -88,15 +97,25 @@ const Logic = (() => {
   function ensurePlanningForProfil(planning, profilObj) {
     const map = new Map();
     planning
-      .filter((p) => p.profil === profilObj.profil)
-      .forEach((p) => map.set(`${p.jour}_${p.creneau}`, p));
+      .filter((p) => normalizeText(p.profil) === normalizeText(profilObj.profil))
+      .forEach((p) => map.set(`${normalizeText(p.jour)}_${normalizeText(p.creneau)}`, p));
 
     const result = [];
     APP_CONFIG.JOURS.forEach((jour) => {
       APP_CONFIG.CRENEAUX.forEach((creneau) => {
         const key = `${jour}_${creneau}`;
         if (map.has(key)) {
-          result.push({ ...map.get(key) });
+          const cur = map.get(key);
+          result.push({
+            ...cur,
+            profil: profilObj.profil,
+            jour,
+            creneau,
+            actif: cur.actif === '' || cur.actif === undefined ? (creneau === 'midi' ? Boolean(profilObj.midi_defaut) : true) : Boolean(cur.actif),
+            nb_personnes: Math.max(1, Number(cur.nb_personnes || profilObj.nb_personnes_defaut || 1)),
+            recette_id: String(cur.recette_id || '').trim(),
+            reste: Boolean(cur.reste)
+          });
         } else {
           const actifDefaut = creneau === 'midi' ? Boolean(profilObj.midi_defaut) : true;
           result.push({
@@ -126,7 +145,7 @@ const Logic = (() => {
   }
 
   function computeWeekStats(slots, recettes) {
-    const map = new Map(recettes.map((r) => [r.id, r]));
+    const map = new Map(recettes.map((r) => [String(r.id).trim(), r]));
     let activeSlots = 0;
     let totalCovers = 0;
     let totalKcal = 0;
@@ -137,7 +156,7 @@ const Logic = (() => {
       activeSlots += 1;
       const n = Math.max(1, Number(s.nb_personnes || 1));
       totalCovers += n;
-      const rec = map.get(s.recette_id);
+      const rec = map.get(String(s.recette_id || '').trim());
       if (rec) {
         const m = scaleMacros(rec, n);
         totalKcal += m.kcal;
@@ -187,7 +206,9 @@ const Logic = (() => {
 
   function pickRandomRecipe(recettes, opts = {}) {
     const filtered = filterRecipes(recettes, { ...opts, strictFrigo: Boolean(opts.strictFrigo) });
-    const pool = filtered.length ? filtered.map((x) => x.recette) : recettes;
+    const pool = filtered.length
+      ? filtered.map((x) => x.recette)
+      : (opts.strictFrigo ? [] : recettes);
     if (!pool.length) return null;
 
     const usedIds = opts.usedIds || [];
@@ -205,40 +226,46 @@ const Logic = (() => {
   }
 
   function rayonRank(rayon) {
-    const idx = APP_CONFIG.ORDRE_RAYONS.indexOf(normalizeText(rayon));
+    const idx = (APP_CONFIG.ORDRE_RAYONS || []).indexOf(normalizeText(rayon));
     return idx === -1 ? 999 : idx;
   }
 
   function buildShoppingList(data, profilActif, mode, existingEtat = []) {
     const etatMap = new Map();
     existingEtat.forEach((e) => {
-      etatMap.set(`${e.profil}__${normalizeText(e.ingredient)}__${normalizeText(e.unite)}`, Boolean(e.coche));
+      const base = toBaseUnit(1, e.unite || '');
+      const k = `${normalizeText(e.profil)}__${normalizeText(e.ingredient)}__${base.group}`;
+      etatMap.set(k, Boolean(e.coche));
     });
 
-    const recettesMap = new Map(data.recettes.map((r) => [r.id, r]));
-    const targetProfils = mode === 'tout' ? ['gael', 'famille'] : [profilActif];
+    const recettesMap = new Map(data.recettes.map((r) => [String(r.id).trim(), r]));
+    const targetProfils = mode === 'tout' ? ['gael', 'famille'] : [normalizeText(profilActif)];
     const agg = new Map();
 
     data.planning.forEach((slot) => {
+      const slotProfil = normalizeText(slot.profil);
       if (!slot.actif || slot.reste || !slot.recette_id) return;
-      if (!targetProfils.includes(slot.profil)) return;
-      const recette = recettesMap.get(slot.recette_id);
+      if (!targetProfils.includes(slotProfil)) return;
+      const recette = recettesMap.get(String(slot.recette_id).trim());
       if (!recette) return;
 
       const mult = Math.max(1, Number(slot.nb_personnes || 1));
       parseIngredients(recette.ingredients).forEach((ing) => {
-        const bucket = mode === 'tout' ? 'tout' : slot.profil;
+        const bucket = mode === 'tout' ? 'tout' : slotProfil;
         const base = toBaseUnit(ing.qte * mult, ing.unite);
         const key = `${bucket}__${normalizeText(ing.nom)}__${base.group}`;
         if (!agg.has(key)) {
-          const prevKey = `${slot.profil}__${normalizeText(ing.nom)}__${normalizeText(ing.unite)}`;
+          const fallbackChecked =
+            etatMap.get(`${slotProfil}__${normalizeText(ing.nom)}__${base.group}`) ??
+            etatMap.get(`tout__${normalizeText(ing.nom)}__${base.group}`) ??
+            false;
           agg.set(key, {
             profil: bucket,
             ingredient: ing.nom,
             rayon: ing.rayon,
             quantite_totale: 0,
             unite: base.displayUnit,
-            coche: Boolean(etatMap.get(key) ?? etatMap.get(prevKey))
+            coche: Boolean(etatMap.get(key) ?? fallbackChecked)
           });
         }
         agg.get(key).quantite_totale += base.val;
@@ -252,6 +279,7 @@ const Logic = (() => {
 
   return {
     normalizeText,
+    formatIngredientLabel,
     parseIngredients,
     formatQuantity,
     importFreeTextRecipe,
