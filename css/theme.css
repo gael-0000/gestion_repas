@@ -3,15 +3,19 @@
   --surface: #fffaf5;
   --terracotta: #c86d51;
   --terracotta-dark: #a65239;
+  --terracotta-soft: #f3dfd6;
   --ink: #2b211d;
   --muted: #6f5d55;
   --border: #e5d5c9;
+  --ok: #2f6f4e;
 }
 
 * { box-sizing: border-box; }
 
-body {
+html, body {
   margin: 0;
+  padding: 0;
+  overflow-x: hidden;
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   background: var(--bg);
   color: var(--ink);
@@ -26,6 +30,8 @@ h1, h3, h4 {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
   padding: 16px 20px;
   background: var(--terracotta);
   color: #fff;
@@ -35,7 +41,7 @@ h1, h3, h4 {
   display: inline-block;
   margin-top: 4px;
   font-size: 12px;
-  padding: 2px 8px;
+  padding: 2px 10px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.2);
 }
@@ -43,6 +49,7 @@ h1, h3, h4 {
 .tabs {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
   padding: 12px 20px 0;
 }
 
@@ -53,6 +60,7 @@ h1, h3, h4 {
   padding: 8px 14px;
   border-radius: 999px;
   cursor: pointer;
+  font-weight: 600;
 }
 
 .tab.active {
@@ -61,7 +69,11 @@ h1, h3, h4 {
   border-color: var(--terracotta);
 }
 
-.container { padding: 16px 20px 40px; }
+.container {
+  padding: 16px 20px 48px;
+  max-width: 1320px;
+  margin: 0 auto;
+}
 
 .card {
   background: var(--surface);
@@ -69,57 +81,152 @@ h1, h3, h4 {
   border-radius: 14px;
   padding: 14px;
   margin-bottom: 14px;
+  min-width: 0;
 }
 
 .grid-days {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 12px;
 }
 
 .grid-recipes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
   gap: 12px;
 }
+
+.day-card { overflow: hidden; }
 
 .slot {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px dashed var(--border);
+  min-width: 0;
 }
 
-.slot-off { opacity: 0.5; }
+.slot-off { opacity: 0.52; }
 
-.slot-head, .slot-body, .toolbar, .filters, .actions, .courses-modes, .profil-switch {
+.slot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.slot-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.slot-body select,
+.slot-body .btn-roll {
+  min-width: 0;
+  width: 100%;
+}
+
+.slot-body .btn-roll {
+  width: auto;
+  padding: 7px 10px;
+}
+
+.slot-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  flex: 1 1 460px;
+  min-width: 0;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.field label,
+.field-hint {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.field-hint {
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+.actions,
+.courses-modes,
+.profil-switch,
+.people-ctrl {
   display: flex;
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
 }
 
-.slot-head { justify-content: space-between; margin-bottom: 6px; }
-.toolbar { justify-content: space-between; }
+.people-ctrl input {
+  width: 62px;
+  padding: 4px 6px;
+  text-align: center;
+}
 
-.people-ctrl input { width: 58px; padding: 4px 6px; }
-select, input {
+select,
+input,
+textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 7px 10px;
+  border-radius: 9px;
+  padding: 8px 10px;
   background: #fff;
   color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+select {
+  text-overflow: ellipsis;
 }
 
 .btn {
   border: 1px solid var(--border);
   background: #fff;
   color: var(--ink);
-  padding: 7px 12px;
+  padding: 8px 13px;
   border-radius: 999px;
   cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
-.btn.active, .btn.primary {
+.btn.active,
+.btn.primary {
   background: var(--terracotta);
   color: #fff;
   border-color: var(--terracotta);
@@ -127,25 +234,75 @@ select, input {
 
 .btn.primary:hover { background: var(--terracotta-dark); }
 
-.macros-box { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.pill {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--terracotta-soft);
+  color: var(--terracotta-dark);
+  font-weight: 600;
+}
 
-.courses-list { display: grid; gap: 8px; margin-top: 12px; }
+.pill.match {
+  background: #e3f2ea;
+  color: var(--ok);
+}
+
+.macros-box {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.courses-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .course-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 9px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
+  background: #fff;
 }
-.course-item.checked span { text-decoration: line-through; opacity: 0.6; }
+
+.course-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.course-left input { width: auto; }
+.course-item.checked .course-label { text-decoration: line-through; opacity: 0.55; }
 
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-top: 10px;
+  gap: 10px;
+  margin-top: 12px;
 }
+
 .span-2 { grid-column: span 2; }
 .muted { color: var(--muted); font-size: 13px; }
+.recipe-tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+
+.ing-builder {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) 80px 95px minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  .container, .tabs { padding-left: 12px; padding-right: 12px; }
+  .form-grid { grid-template-columns: 1fr; }
+  .span-2 { grid-column: span 1; }
+  .ing-builder { grid-template-columns: 1fr 1fr; }
+}
