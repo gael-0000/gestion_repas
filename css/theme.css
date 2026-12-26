@@ -185,6 +185,13 @@ h1, h3, h4 {
   color: var(--muted);
 }
 
+.slot-meta label,
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .toolbar {
   display: flex;
   justify-content: space-between;
@@ -231,6 +238,14 @@ select, input, textarea {
   color: var(--ink);
   font-family: inherit;
   font-size: 14px;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto !important;
+  max-width: none !important;
+  flex: 0 0 auto;
+  accent-color: var(--terracotta);
 }
 
 select:focus, input:focus {
@@ -321,12 +336,6 @@ select:focus, input:focus {
   align-items: center;
 }
 
-@media (max-width: 640px) {
-  .container, .tabs { padding-left: 12px; padding-right: 12px; }
-  .form-grid { grid-template-columns: 1fr; }
-  .span-2 { grid-column: span 1; }
-  .ing-builder { grid-template-columns: 1fr 1fr; }
-}
 .preset-row { display: flex; gap: 3px; }
 .btn-chip {
   border: 1px solid var(--border);
@@ -347,4 +356,11 @@ select:focus, input:focus {
   font-weight: 600;
   cursor: pointer;
   padding: 0;
+}
+
+@media (max-width: 640px) {
+  .container, .tabs { padding-left: 12px; padding-right: 12px; }
+  .form-grid { grid-template-columns: 1fr; }
+  .span-2 { grid-column: span 1; }
+  .ing-builder { grid-template-columns: 1fr 1fr; }
 }
