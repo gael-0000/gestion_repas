@@ -1,4 +1,12 @@
 const Logic = (() => {
+  function normalizeText(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
   function parseIngredients(str) {
     if (!str) return [];
     return String(str)
@@ -10,18 +18,71 @@ const Logic = (() => {
         return {
           nom: nom || 'ingredient',
           qte: Number(String(qte || 0).replace(',', '.')) || 0,
-          unite: unite || '',
-          rayon: rayon || 'Divers'
+          unite: normalizeUnit(unite || ''),
+          rayon: normalizeText(rayon || 'divers') || 'divers'
         };
       });
   }
 
-  function normalizeText(str) {
-    return String(str || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim();
+  function normalizeUnit(u) {
+    const x = normalizeText(u);
+    if (x === 'gr' || x === 'grammes' || x === 'gramme') return 'g';
+    if (x === 'kilogramme' || x === 'kilogrammes' || x === 'kgs') return 'kg';
+    if (x === 'litre' || x === 'litres') return 'l';
+    if (x === 'c.a.s' || x === 'c. a. s.' || x === 'cuillere a soupe') return 'cs';
+    if (x === 'c.a.c' || x === 'c. a. c.' || x === 'cuillere a cafe') return 'cc';
+    if (x === 'pieces' || x === 'unite' || x === 'unites') return 'piece';
+    return x;
+  }
+
+  // Fusionne g/kg et ml/cl/l dans une unité lisible
+  function toBaseUnit(qte, unite) {
+    if (unite === 'kg') return { val: qte * 1000, group: 'mass', displayUnit: 'g' };
+    if (unite === 'g') return { val: qte, group: 'mass', displayUnit: 'g' };
+    if (unite === 'l') return { val: qte * 1000, group: 'vol', displayUnit: 'ml' };
+    if (unite === 'cl') return { val: qte * 10, group: 'vol', displayUnit: 'ml' };
+    if (unite === 'ml') return { val: qte, group: 'vol', displayUnit: 'ml' };
+    return { val: qte, group: `u:${unite}`, displayUnit: unite };
+  }
+
+  function formatQuantity(val, unit) {
+    if (unit === 'g' && val >= 1000) return `${Math.round((val / 1000) * 100) / 100} kg`;
+    if (unit === 'ml' && val >= 1000) return `${Math.round((val / 1000) * 100) / 100} L`;
+    return `${Math.round(val * 10) / 10} ${unit}`.trim();
+  }
+
+  // Import texte libre -> base 1 portion
+  function importFreeTextRecipe(rawText, partsOrigine = 1) {
+    const div = Math.max(1, Number(partsOrigine || 1));
+    const lines = String(rawText || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    const parsed = [];
+    lines.forEach((line) => {
+      const clean = line.replace(/^[-*•]\s*/, '');
+      const match = clean.match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|ml|cl|l|cs|cc|piece|pieces)?\s+(?:de\s+|d'|du\s+|des\s+)?(.+)$/i);
+      if (match) {
+        const qte = (Number(match[1].replace(',', '.')) / div);
+        const unite = normalizeUnit(match[2] || 'piece');
+        const nomRaw = match[3].trim();
+        const rayon = guessRayon(nomRaw);
+        parsed.push(`${normalizeText(nomRaw).replace(/\s+/g, '_')}:${Math.round(qte * 10) / 10}:${unite}:${rayon}`);
+      } else {
+        parsed.push(`${normalizeText(clean).replace(/\s+/g, '_')}:1:piece:divers`);
+      }
+    });
+    return parsed.join(' | ');
+  }
+
+  function guessRayon(nom) {
+    const n = normalizeText(nom);
+    if (/poulet|boeuf|porc|jambon|dinde|viande|hache|lomo/.test(n)) return 'boucherie';
+    if (/courgette|tomate|oignon|ail|carotte|butternut|aubergine|poivron|salade|roquette|citron/.test(n)) return 'legumes';
+    if (/riz|pate|pomme de terre|flocon|avoine|semoule|lentille|haricot/.test(n)) return 'feculents';
+    if (/lait|skyr|yaourt|fromage|creme|beurre|mozzarella|emmental|parmesan|boursin|oeuf/.test(n)) return 'frais';
+    return 'epicerie';
   }
 
   function ensurePlanningForProfil(planning, profilObj) {
@@ -64,21 +125,43 @@ const Logic = (() => {
     };
   }
 
+  function computeWeekStats(slots, recettes) {
+    const map = new Map(recettes.map((r) => [r.id, r]));
+    let activeSlots = 0;
+    let totalCovers = 0;
+    let totalKcal = 0;
+    let totalProt = 0;
+
+    slots.forEach((s) => {
+      if (!s.actif) return;
+      activeSlots += 1;
+      const n = Math.max(1, Number(s.nb_personnes || 1));
+      totalCovers += n;
+      const rec = map.get(s.recette_id);
+      if (rec) {
+        const m = scaleMacros(rec, n);
+        totalKcal += m.kcal;
+        totalProt += m.proteines;
+      }
+    });
+
+    return {
+      activeSlots,
+      totalCovers,
+      avgKcalPerDay: Math.round(totalKcal / 7),
+      avgProtPerDay: Math.round(totalProt / 7)
+    };
+  }
+
   function matchesExclusion(recette, exclusionsCsv) {
-    const excl = normalizeText(exclusionsCsv)
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const excl = normalizeText(exclusionsCsv).split(',').map((s) => s.trim()).filter(Boolean);
     if (!excl.length) return true;
     const hay = normalizeText(`${recette.nom} ${recette.ingredients} ${recette.exclusions}`);
     return !excl.some((t) => hay.includes(t));
   }
 
   function frigoMatches(recette, frigoCsv) {
-    const terms = normalizeText(frigoCsv)
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const terms = normalizeText(frigoCsv).split(',').map((s) => s.trim()).filter(Boolean);
     if (!terms.length) return { count: 0, total: 0, matched: [] };
     const hay = normalizeText(`${recette.nom} ${recette.ingredients}`);
     const matched = terms.filter((t) => hay.includes(t));
@@ -121,6 +204,11 @@ const Logic = (() => {
     return candidates[Math.floor(Math.random() * candidates.length)];
   }
 
+  function rayonRank(rayon) {
+    const idx = APP_CONFIG.ORDRE_RAYONS.indexOf(normalizeText(rayon));
+    return idx === -1 ? 999 : idx;
+  }
+
   function buildShoppingList(data, profilActif, mode, existingEtat = []) {
     const etatMap = new Map();
     existingEtat.forEach((e) => {
@@ -140,7 +228,8 @@ const Logic = (() => {
       const mult = Math.max(1, Number(slot.nb_personnes || 1));
       parseIngredients(recette.ingredients).forEach((ing) => {
         const bucket = mode === 'tout' ? 'tout' : slot.profil;
-        const key = `${bucket}__${normalizeText(ing.nom)}__${normalizeText(ing.unite)}`;
+        const base = toBaseUnit(ing.qte * mult, ing.unite);
+        const key = `${bucket}__${normalizeText(ing.nom)}__${base.group}`;
         if (!agg.has(key)) {
           const prevKey = `${slot.profil}__${normalizeText(ing.nom)}__${normalizeText(ing.unite)}`;
           agg.set(key, {
@@ -148,21 +237,27 @@ const Logic = (() => {
             ingredient: ing.nom,
             rayon: ing.rayon,
             quantite_totale: 0,
-            unite: ing.unite,
+            unite: base.displayUnit,
             coche: Boolean(etatMap.get(key) ?? etatMap.get(prevKey))
           });
         }
-        agg.get(key).quantite_totale += ing.qte * mult;
+        agg.get(key).quantite_totale += base.val;
       });
     });
 
-    return Array.from(agg.values()).sort((a, b) => a.rayon.localeCompare(b.rayon) || a.ingredient.localeCompare(b.ingredient));
+    return Array.from(agg.values()).sort(
+      (a, b) => rayonRank(a.rayon) - rayonRank(b.rayon) || a.ingredient.localeCompare(b.ingredient)
+    );
   }
 
   return {
+    normalizeText,
     parseIngredients,
+    formatQuantity,
+    importFreeTextRecipe,
     ensurePlanningForProfil,
     scaleMacros,
+    computeWeekStats,
     matchesExclusion,
     frigoMatches,
     filterRecipes,
